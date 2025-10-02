@@ -1,58 +1,68 @@
+const axios = require("axios");
+const fs = require("fs");
+const path = require("path");
+
 module.exports.config = {
     name: "tiktokinfo",
     version: "1.0.0",
     hasPermssion: 0,
-    credits: "Qm",
-    description: "Xem thông tin của tài khoản Tiktok",
-    commandCategory: "Thông tin",
-    usages: "tiktokinfo [tên tài khoản]",
+    credits: "qm",
+    description: "Xem thông tin tài khoản TikTok",
+    commandCategory: "Info",
+    usages: "[username]",
     cooldowns: 5
 };
 
-module.exports.run = async ({ api, event, args }) => {
-    const axios = require('axios');
-    const request = require('request');
-    const fs = require("fs");
-    
-    const apikey = "e33aab1684";
-    const username = args.join(" ");
-    
-    if (!username) {
-        return api.sendMessage("Bạn chưa nhập tên tài khoản!", event.threadID, event.messageID);
-    }
-
+module.exports.run = async function({ api, event, args }) {
     try {
-        const response = await axios.get(`https://hungdev.id.vn/tiktok/profile?username=${username}&apikey=${apikey}`);
-        const info = response.data;
-
-        if (!info || !info.data || !info.data.user) {
-            return api.sendMessage("Không tìm thấy thông tin tài khoản TikTok!", event.threadID, event.messageID);
+        if (args.length === 0) {
+            return api.sendMessage("❌ Vui lòng nhập username TikTok.\n\nVí dụ: tiktokinfo keizzah4189", event.threadID, event.messageID);
         }
 
-        const user = info.data.user;
-        const stats = info.data.stats;
-        const avatarUrl = user.avatarLarger || user.avatarMedium || user.avatarThumb;
+        const username = args[0];
+        const url = `https://apis-keith.vercel.app/stalker/tiktok?user=${encodeURIComponent(username)}`;
+        const res = await axios.get(url);
+        console.log(res.data);
 
-        let message = `👤 Username: ${user.uniqueId}\n`;
-        message += `📌 Tên hiển thị: ${user.nickname}\n`;
-        message += `👀 Người theo dõi: ${stats.followerCount}\n`;
-        message += `❤️ Lượt thích: ${stats.heartCount}\n`;
-        message += `🎥 Tổng video: ${stats.videoCount}\n`;
-        message += `📝 Bio: ${user.signature || "Không có"}\n`;
-
-        if (!avatarUrl) {
-            return api.sendMessage(message, event.threadID, event.messageID);
+        if (!res.data || !res.data.status) {
+            return api.sendMessage("⚠️ Không tìm thấy tài khoản TikTok nào!", event.threadID, event.messageID);
         }
 
-        const filePath = __dirname + "/cache/tiktok_avatar.jpg";
-        request(avatarUrl).pipe(fs.createWriteStream(filePath)).on("close", () => {
-            api.sendMessage({
-                body: message,
-                attachment: fs.createReadStream(filePath)
-            }, event.threadID, () => fs.unlinkSync(filePath), event.messageID);
-        });
+        const info = res.data.result;
+        const profile = info.profile;
+        const stats = info.stats;
 
-    } catch (error) {
-        return api.sendMessage("Có lỗi xảy ra khi lấy thông tin TikTok!", event.threadID, event.messageID);
+        // tải avatar
+        const imgRes = await axios.get(profile.avatars.large, { responseType: "arraybuffer" });
+        const imgPath = path.join(__dirname, `/cache/tiktok_${profile.username}.jpg`);
+        fs.writeFileSync(imgPath, Buffer.from(imgRes.data, "binary"));
+
+        const caption = 
+`🎵 TikTok Profile
+━━━━━━━━━━━━━━
+👤 Username: ${profile.username}
+✨ Nickname: ${profile.nickname}
+📝 Bio: ${profile.bio || "Không có"}
+👥 Followers: ${stats.followers}
+👤 Following: ${stats.following}
+❤️ Likes: ${stats.likes}
+🎥 Videos: ${stats.videos}
+🤝 Friends: ${stats.friends}
+📅 Ngày tạo: ${new Date(profile.createdAt).toLocaleDateString("vi-VN")}
+✔️ Verified: ${profile.verified ? "Có" : "Không"}
+🔒 Private: ${profile.private ? "Có" : "Không"}`;
+
+        api.sendMessage(
+            {
+                body: caption,
+                attachment: fs.createReadStream(imgPath)
+            },
+            event.threadID,
+            () => fs.unlinkSync(imgPath),
+            event.messageID
+        );
+
+    } catch (err) {
+        api.sendMessage("⚠️ Có lỗi xảy ra: " + err.message, event.threadID, event.messageID);
     }
 };

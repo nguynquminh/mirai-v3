@@ -19,7 +19,6 @@ module.exports.run = async function({
     if (args.length < 2) {
         return api.sendMessage("📢 Vui lòng nhập đúng định dạng: animeinfo [anime|character] tên", event.threadID);
     }
-
     const type = args[0].toLowerCase();
     const query = encodeURIComponent(args.slice(1).join(" "));
     let apiUrl = "";
@@ -38,6 +37,16 @@ module.exports.run = async function({
     try {
         const response = await axios.get(apiUrl);
         const results = response.data.data;
+        //Khai báo và sử dụng API dịch sau https://urangkapolka.vercel.app/api/translate?sl=en&tl=vi&q=
+    const translate = async (text) => {
+        try {
+            const response = await axios.get(`https://urangkapolka.vercel.app/api/translate?sl=en&tl=vi&q=${info.description}`);
+            return response.data.result;
+        } catch (error) {
+            console.error("❌ Lỗi khi dịch:", error);
+            return text; // Trả về văn bản gốc nếu dịch thất bại
+        }
+    }
 
         if (!results.length) {
             return api.sendMessage("❌ Không tìm thấy kết quả nào!", event.threadID);
@@ -49,10 +58,10 @@ module.exports.run = async function({
 
         switch (type) {
             case "anime":
-                message = `🎬 **Anime**: ${info.titles.en_us} (Tên gốc: ${info.titles.ja_jp}) \n📖 **Mô tả**: ${info.description}`;
+                message = `🎬 **Anime**: ${info.titles.en_us} (Tên gốc: ${info.titles.ja_jp}) \n📖 **Mô tả**: ${translate}`;
                 break;
             case "character":
-                message = `🧑 **Nhân vật**: ${info.names.en} (Tên gốc: ${info.names.ja_jp})\n📖 **Mô tả**: ${info.description}`;
+                message = `🧑 **Nhân vật**: ${info.names.en} (Tên gốc: ${info.names.ja_jp})\n📖 **Mô tả**: ${translate}`;
                 break;
         }
 
